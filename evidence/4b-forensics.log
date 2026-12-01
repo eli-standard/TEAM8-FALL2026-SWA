@@ -1,0 +1,12 @@
+skipping
+INFO parser event=yaml_path_filtered file='.github/workflows/example.yaml' filtered=True
+INFO parser event=yaml_load_finished file='valid.yaml' documents=1 parse_ok=True
+INFO parser event=yaml_documents_combined keys=2
+INFO parser event=kubernetes_yaml_checked file=PosixPath('valid.yaml') matched=True
+INFO parser event=helm_path_checked file='charts/values.yaml' matched=True
+INFO parser event=yaml_text_read file='valid.yaml' characters=40
+WARNING parser event=yaml_parse_failed file='invalid.yaml' error_type=ParserError
+INFO parser event=yaml_header_counted file='valid.yaml' lines=1
+INFO graphtaint event=yaml_files_discovered directory='<fixture directory>' count=2
+INFO graphtaint event=shell_files_discovered directory='<fixture directory>' count=1
+Verified 10 forensic events.
