@@ -9,6 +9,12 @@ The first two fuzz targets are `keyMiner` and `getValuesRecursively`.
 and checks the expected search path and value traversal order. Each method
 passed 500 generated cases with seed 42. These cases produced no failures.
 
+Four additional targets cover path filtering (`checkIfWeirdYAML`), Helm path
+classification (`checkIfValidHelm`), YAML text reading (`readYAMLAsStr`), and
+YAML header counting (`count_initial_comment_line`). The generated inputs vary
+path markers, preambles, comment counts, and LF/CRLF line endings. Each target
+passed 500 cases with seed 42 with no failures in this run.
+
 
 #4.b
 
