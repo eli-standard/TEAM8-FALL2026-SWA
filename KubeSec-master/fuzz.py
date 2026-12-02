@@ -21,7 +21,9 @@ from parser import (
 
 SEED = 42
 CASES = 500
+EVIDENCE_LOG = Path(__file__).resolve().parents[1] / "evidence" / "4a-fuzz.log"
 SCALARS = [None, False, 0, -1, 3.5, "", "café", "plain text"]
+_LOG_LINES = []
 _DOT_KEY = re.compile(r"([^\s.]+[.][\S]+)")
 _NON_ALNUM = re.compile(r"[^A-Za-z0-9]+")
 _LEADING_INDEX = re.compile(r"^/?(\[)([0-9])+(\])")
@@ -142,6 +144,15 @@ def _expected_json_paths(node):
     walk(node, "")
     return paths, mapping
 
+def _emit(message):
+    text = str(message)
+    print(text)
+    _LOG_LINES.append(text)
+
+def _export_log():
+    EVIDENCE_LOG.parent.mkdir(parents=True, exist_ok=True)
+    EVIDENCE_LOG.write_text("\n".join(_LOG_LINES) + "\n", encoding="utf-8")
+
 def _finish(method, failures, first):
     if failures:
         case, expected, actual = first
@@ -149,11 +160,12 @@ def _finish(method, failures, first):
             f"{method} failed {len(failures)} of {CASES} cases (seed {SEED}). "
             f"First failure at case {case}: expected {expected!r}, got {actual!r}"
         )
-    print(f"{method} passed {CASES} cases (seed {SEED}).")
+    _emit(f"{method} passed {CASES} cases (seed {SEED}).")
 
 def fuzz_traversal():
     rng = Random(SEED)
     scalars = [None, False, 0, -1, 3.5, "", "café", "plain text"]
+    reported = {}
 
     for case in range(CASES):
         target = f"target-{case}"
@@ -175,20 +187,28 @@ def fuzz_traversal():
 
         actual_path = keyMiner(tree, target)
         if actual_path != expected_path or keyMiner(tree, "absent") is not None:
-            raise AssertionError(f"keyMiner failed with seed {SEED}, case {case}")
+            if "keyMiner" not in reported:
+                reported["keyMiner"] = AssertionError(
+                    f"keyMiner failed with seed {SEED}, case {case}"
+                )
 
         actual_values = list(getValuesRecursively(tree))
         if [(type(value), value) for value in actual_values] != [
             (type(value), value) for value in expected_values
         ]:
-            raise AssertionError(
-                f"getValuesRecursively failed with seed {SEED}, case {case}"
-            )
+            if "getValuesRecursively" not in reported:
+                reported["getValuesRecursively"] = AssertionError(
+                    f"getValuesRecursively failed with seed {SEED}, case {case}"
+                )
 
-    print(f"keyMiner and getValuesRecursively passed {CASES} cases each (seed {SEED}).")
+    if reported:
+        return [reported[name] for name in ("keyMiner", "getValuesRecursively") if name in reported]
+    _emit(f"keyMiner and getValuesRecursively passed {CASES} cases each (seed {SEED}).")
+    return []
 
 def fuzz_paths_and_file_contents():
     rng = Random(SEED)
+    reported = {}
     with TemporaryDirectory() as directory:
         fixture = Path(directory, "sample.yaml")
         for case in range(CASES):
@@ -216,13 +236,22 @@ def fuzz_paths_and_file_contents():
                 ("count_initial_comment_line", count_initial_comment_line(fixture), expected_count),
             )
             for method, actual, expected in checks:
-                if actual != expected:
-                    raise AssertionError(
+                if actual != expected and method not in reported:
+                    reported[method] = AssertionError(
                         f"{method} failed with seed {SEED}, case {case}: "
                         f"expected {expected!r}, got {actual!r}"
                     )
 
-    print(f"Four path and file helpers passed {CASES} cases each (seed {SEED}).")
+    order = (
+        "checkIfWeirdYAML",
+        "checkIfValidHelm",
+        "readYAMLAsStr",
+        "count_initial_comment_line",
+    )
+    if reported:
+        return [reported[name] for name in order if name in reported]
+    _emit(f"Four path and file helpers passed {CASES} cases each (seed {SEED}).")
+    return []
 
 def fuzz_key_depths():
     rng = Random(SEED)
@@ -313,23 +342,35 @@ def fuzz_json_paths():
     key_jsonpath_mapping.clear()
     _finish("find_json_path_keys", failures, first)
 
+def _record(failures, target):
+    try:
+        found = target()
+    except AssertionError as err:
+        failures.append(err)
+        _emit(err)
+        return
+    for err in found or []:
+        failures.append(err)
+        _emit(err)
+
 def main():
-    fuzz_traversal()
-    fuzz_paths_and_file_contents()
-    failures = []
-    for target in (
-        fuzz_key_depths,
-        fuzz_values_for_key,
-        fuzz_multi_document_merge,
-        fuzz_json_paths,
-    ):
-        try:
-            target()
-        except AssertionError as err:
-            failures.append(err)
-            print(err)
-    if failures:
-        raise SystemExit(f"{len(failures)} of 4 new fuzz targets reported failures.")
+    try:
+        failures = []
+        for target in (
+            fuzz_traversal,
+            fuzz_paths_and_file_contents,
+            fuzz_key_depths,
+            fuzz_values_for_key,
+            fuzz_multi_document_merge,
+            fuzz_json_paths,
+        ):
+            _record(failures, target)
+        if failures:
+            message = f"{len(failures)} of 10 functions reported failure."
+            _LOG_LINES.append(message)
+            raise SystemExit(message)
+    finally:
+        _export_log()
 
 if __name__ == "__main__":
     main()
