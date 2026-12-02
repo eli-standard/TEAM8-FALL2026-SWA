@@ -29,11 +29,6 @@ jobs:
           pip install pandas numpy PyYAML ruamel.yaml requests typer
           pip install sarif-om jschema-to-python
 
-      - name: Lint with Ruff
-        run: |
-          ruff check . --select E9,F63,F7,F82
-          ruff check . --exit-zero
-
       - name: Run parsing tests
         run: python TEST_PARSING.py
 
@@ -48,3 +43,8 @@ jobs:
       - name: Run integration tests
         continue-on-error: true
         run: python TEST_INTEGRATION.py
+
+      - name: Lint with Ruff
+        run: |
+          ruff check . --select E9,F63,F7,F82
+          ruff check . --exit-zero
